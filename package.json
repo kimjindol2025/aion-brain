@@ -1,0 +1,17 @@
+{
+  "name": "aion-brain",
+  "version": "1.0.0",
+  "description": "AION Phase 2 Brain - FreeLang v9 Orchestration System",
+  "main": "orchestrator.js",
+  "scripts": {
+    "start": "node orchestrator.js",
+    "start:all": "bash scripts/start-all.sh",
+    "test": "bash test-aion.sh"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}

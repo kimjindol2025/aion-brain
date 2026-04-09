@@ -1,0 +1,85 @@
+; ═════════════════════════════════════════════════════════════════════════════
+; AION Brain - Policy Engine (FreeLang v9)
+; ═════════════════════════════════════════════════════════════════════════════
+; 포트 5052에서 실행
+; 역할: 조건 기반 정책 평가
+
+; 미들웨어 설정
+
+; ─── 정책 평가 로직 ────────────────────────────────────────────────────────────
+
+[FUNC match_condition
+  :params [$condition $event_type]
+  :body (or (= $condition "always") (= $condition $event_type))
+]
+
+[FUNC evaluate_single_policy
+  :params [$event_type $policy]
+  :body (let [[$enabled (get $policy "enabled")]
+              [$condition (get $policy "condition")]
+              [$matched (and $enabled (match_condition $condition $event_type))]
+              [$action (if $matched (get $policy "action") "none")]
+              [$reason (if $matched
+                         (concat "Policy '" (get $policy "name") "' matched '" $event_type "'")
+                         (concat "Policy '" (get $policy "name") "' condition '" $condition "' did not match '" $event_type "'"))]]
+          {
+            :policy_id (get $policy "id")
+            :matched $matched
+            :action $action
+            :reason $reason
+          })
+]
+
+[FUNC evaluate_all_policies
+  :params [$event_type $policies]
+  :body (map (fn [$p] (evaluate_single_policy $event_type $p)) $policies)
+]
+
+; ─── POST /evaluate - 정책 평가 엔드포인트 ─────────────────────────────────────
+
+[FUNC handle_evaluate
+  :params [$req]
+  :body (let [[$body (server_req_body $req)]
+              [$event_type (or (get $body "event_type") "unknown")]
+              [$policies (or (get $body "policies") (list))]]
+          (if (not $event_type)
+            (server_status 400 {
+              :error "Missing event_type"
+            })
+            (let [[$results (evaluate_all_policies $event_type $policies)]]
+              (server_json {
+                :event_type $event_type
+                :evaluated_count (length $policies)
+                :results $results
+              }))))
+]
+
+; ─── GET /health ──────────────────────────────────────────────────────────────
+
+[FUNC handle_health
+  :params [$req]
+  :body (server_json {
+    :status "ok"
+    :port 5052
+    :service "AION Policy Engine"
+  })
+]
+
+; ─── 라우트 등록 ──────────────────────────────────────────────────────────────
+
+(server_post "/evaluate" "handle_evaluate")
+(server_get "/health" "handle_health")
+
+; ─── 서버 시작 ─────────────────────────────────────────────────────────────────
+
+(println "")
+(println "═══════════════════════════════════════════════════════════════════════")
+(println "[AION Policy Engine] Starting on port 5052...")
+(println "═══════════════════════════════════════════════════════════════════════")
+(println "")
+(println "Endpoints:")
+(println "  POST /evaluate → Evaluate policies against event type")
+(println "  GET  /health   → Health check")
+(println "")
+
+(server_start 5052)

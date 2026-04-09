@@ -1,0 +1,113 @@
+; ═════════════════════════════════════════════════════════════════════════════
+; AION Brain - Event Analyzer (FreeLang v9)
+; ═════════════════════════════════════════════════════════════════════════════
+; 포트 5053에서 실행
+; 역할: 이벤트 인과관계 분석
+
+; 미들웨어 설정
+
+; ─── 인과관계 분석 로직 ────────────────────────────────────────────────────────
+
+[FUNC find_event_by_id
+  :params [$id $events]
+  :body (if (empty? $events)
+          null
+          (if (= (get (car $events) "id") $id)
+            (car $events)
+            (find_event_by_id $id (cdr $events))))
+]
+
+[FUNC build_causal_chain_recursive
+  :params [$event_id $all_events $chain $depth]
+  :body (if (or (<= $depth 0) (not $event_id))
+          (reverse $chain)
+          (let [[$event (find_event_by_id $event_id $all_events)]]
+            (if (not $event)
+              (reverse $chain)
+              (let [[$parent_id (get $event "parent_id")]]
+                (build_causal_chain_recursive $parent_id $all_events (cons $event_id $chain) (- $depth 1))))))
+]
+
+[FUNC build_causal_chain
+  :params [$event_id $all_events]
+  :body (build_causal_chain_recursive $event_id $all_events (list) 100)
+]
+
+[FUNC find_root_id
+  :params [$chain]
+  :body (if (empty? $chain)
+          ""
+          (car $chain))
+]
+
+; ─── POST /analyze - 이벤트 분석 엔드포인트 ───────────────────────────────────
+
+[FUNC handle_analyze
+  :params [$req]
+  :body (let [[$body (server_req_body $req)]
+              [$event (get $body "event")]
+              [$all_events (or (get $body "all_events") (list))]]
+          (if (not $event)
+            (server_status 400 {
+              :error "Missing event"
+            })
+            (let [[$event_id (get $event "id")]
+                  [$chain (build_causal_chain $event_id $all_events)]
+                  [$root_id (find_root_id $chain)]]
+              (server_json {
+                :status "analyzed"
+                :event_id $event_id
+                :causal_chain $chain
+                :root_id $root_id
+                :depth (length $chain)
+              }))))
+]
+
+; ─── GET /chain/:id - 인과관계 체인 조회 ──────────────────────────────────────
+
+[FUNC handle_get_chain
+  :params [$req]
+  :body (let [[$params (server_req_params $req)]
+              [$event_id (get $params "id")]]
+          (if (not $event_id)
+            (server_status 400 {
+              :error "Missing id parameter"
+            })
+            (server_json {
+              :status "ok"
+              :event_id $event_id
+              :note "For persistent causal chain tracking, events should be queried from Orchestrator"
+            })))
+]
+
+; ─── GET /health ──────────────────────────────────────────────────────────────
+
+[FUNC handle_health
+  :params [$req]
+  :body (server_json {
+    :status "ok"
+    :port 5053
+    :service "AION Event Analyzer"
+  })
+]
+
+; ─── 라우트 등록 ──────────────────────────────────────────────────────────────
+
+(server_post "/analyze" "handle_analyze")
+(server_get "/chain/:id" "handle_get_chain")
+(server_get "/health" "handle_health")
+
+; ─── 서버 시작 ─────────────────────────────────────────────────────────────────
+
+(println "")
+(println "═══════════════════════════════════════════════════════════════════════")
+(println "[AION Event Analyzer] Starting on port 5053...")
+(println "═══════════════════════════════════════════════════════════════════════")
+(println "")
+(println "Endpoints:")
+(println "  POST /analyze     → Analyze event causality")
+(println "  GET  /chain/:id   → Get causal chain for event")
+(println "  GET  /health      → Health check")
+(println "")
+
+(server_start 5053)
