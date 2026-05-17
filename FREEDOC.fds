@@ -1,0 +1,20 @@
+FREEDOC {
+  version: 1
+  spec: "2026-05"
+}
+
+IDENTITY {
+  what: aion-brain
+  domain: ai-system
+  lang: nodejs
+}
+
+POSITION {
+  status: todo
+  current: production
+}
+
+MAP {
+  entry: index.js
+}
+
